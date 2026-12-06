@@ -15,6 +15,7 @@ $tytul = $tytul ?? 'Auto Serwis';
 <header class="naglowek">
     <a class="logo" href="<?= e(BAZA_URL) ?>/index.php">Auto Serwis</a>
     <nav>
+        <a href="<?= e(BAZA_URL) ?>/uslugi.php">Usługi</a>
         <?php if (czy_zalogowany()): ?>
             <a href="<?= e(adres_panelu($_SESSION['rola'])) ?>">Panel</a>
             <a href="<?= e(BAZA_URL) ?>/profil.php">Profil</a>
@@ -28,4 +29,4 @@ $tytul = $tytul ?? 'Auto Serwis';
         <?php endif; ?>
     </nav>
 </header>
-<main class="tresc">
+<main class="tresc<?= !empty($szeroka) ? ' szeroka' : '' ?>">

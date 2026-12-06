@@ -263,3 +263,18 @@ td button,
     color: #52606d;
     font-size: 0.9rem;
 }
+.filtry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px 16px;
+}
+
+.filtry label {
+    margin: 0;
+    flex: 1 1 200px;
+}
+
+.filtry button {
+    margin-top: 0;
+}
