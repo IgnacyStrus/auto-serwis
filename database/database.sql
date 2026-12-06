@@ -6,6 +6,7 @@ USE auto_serwis;
 
 SET FOREIGN_KEY_CHECKS = 0;
 DROP VIEW IF EXISTS widok_rezerwacje;
+DROP PROCEDURE IF EXISTS sp_zloz_rezerwacje;
 DROP TABLE IF EXISTS reset_hasla;
 DROP TABLE IF EXISTS proby_logowania;
 DROP TABLE IF EXISTS historia_statusow_rezerwacji;
@@ -18,6 +19,7 @@ DROP TABLE IF EXISTS pracownicy;
 DROP TABLE IF EXISTS uslugi;
 DROP TABLE IF EXISTS kategorie_uslug;
 DROP TABLE IF EXISTS uzytkownicy;
+DROP VIEW IF EXISTS widok_rezerwacje;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
@@ -545,5 +547,120 @@ BEGIN
              COALESCE(@id_uzytkownika, NEW.id_klienta),
              'Zmiana statusu zapisana automatycznie.');
     END IF;
+END$$
+DELIMITER ;
+DELIMITER $$
+CREATE PROCEDURE sp_zloz_rezerwacje(
+    IN p_id_klienta INT UNSIGNED,
+    IN p_id_pracownika INT UNSIGNED,
+    IN p_id_uslugi INT UNSIGNED,
+    IN p_data DATE,
+    IN p_godzina TIME,
+    IN p_komentarz TEXT,
+    OUT p_id_rezerwacji INT,
+    OUT p_komunikat VARCHAR(255)
+)
+proc: BEGIN
+    DECLARE v_czas SMALLINT UNSIGNED DEFAULT NULL;
+    DECLARE v_koniec TIME;
+    DECLARE v_dzien VARCHAR(20);
+    DECLARE v_n INT DEFAULT 0;
+
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        ROLLBACK;
+        SET p_id_rezerwacji = NULL;
+        SET p_komunikat = 'Blad bazy danych.';
+    END;
+
+    SET p_id_rezerwacji = NULL;
+
+    IF p_data < CURDATE() THEN
+        SET p_komunikat = 'Nie mozna rezerwowac terminu z przeszlosci.';
+        LEAVE proc;
+    END IF;
+
+    SELECT czas_trwania_minuty INTO v_czas
+    FROM uslugi WHERE id_uslugi = p_id_uslugi AND aktywna = 1;
+
+    IF v_czas IS NULL THEN
+        SET p_komunikat = 'Usluga nie istnieje.';
+        LEAVE proc;
+    END IF;
+
+    SET v_koniec = ADDTIME(p_godzina, SEC_TO_TIME(v_czas * 60));
+    SET v_dzien = ELT(WEEKDAY(p_data) + 1, 'poniedzialek', 'wtorek', 'sroda',
+                      'czwartek', 'piatek', 'sobota', 'niedziela');
+
+    START TRANSACTION;
+
+    SELECT COUNT(*) INTO v_n FROM pracownicy
+    WHERE id_pracownika = p_id_pracownika AND aktywny = 1 FOR UPDATE;
+    IF v_n = 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Mechanik nie istnieje.';
+        LEAVE proc;
+    END IF;
+
+    SELECT COUNT(*) INTO v_n FROM uslugi_pracownikow
+    WHERE id_pracownika = p_id_pracownika AND id_uslugi = p_id_uslugi;
+    IF v_n = 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Ten mechanik nie wykonuje tej uslugi.';
+        LEAVE proc;
+    END IF;
+
+    SELECT COUNT(*) INTO v_n FROM dostepnosc_pracownikow
+    WHERE id_pracownika = p_id_pracownika AND dzien_tygodnia = v_dzien
+      AND godzina_rozpoczecia <= p_godzina AND godzina_zakonczenia >= v_koniec;
+    IF v_n = 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Mechanik nie pracuje w tym terminie.';
+        LEAVE proc;
+    END IF;
+
+    SELECT COUNT(*) INTO v_n FROM dni_wolne_pracownikow
+    WHERE id_pracownika = p_id_pracownika AND p_data BETWEEN data_od AND data_do;
+    IF v_n > 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Mechanik ma w tym dniu wolne.';
+        LEAVE proc;
+    END IF;
+
+    SELECT COUNT(*) INTO v_n FROM przerwy_pracownikow
+    WHERE id_pracownika = p_id_pracownika AND dzien_tygodnia = v_dzien
+      AND godzina_rozpoczecia < v_koniec AND godzina_zakonczenia > p_godzina;
+    IF v_n > 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Termin pokrywa sie z przerwa mechanika.';
+        LEAVE proc;
+    END IF;
+
+    SELECT COUNT(*) INTO v_n FROM rezerwacje
+    WHERE id_pracownika = p_id_pracownika AND data_rezerwacji = p_data
+      AND status <> 'anulowana'
+      AND godzina_rozpoczecia < v_koniec AND godzina_zakonczenia > p_godzina;
+    IF v_n > 0 THEN
+        ROLLBACK;
+        SET p_komunikat = 'Ten termin jest juz zajety.';
+        LEAVE proc;
+    END IF;
+
+    INSERT INTO rezerwacje
+        (id_klienta, id_pracownika, id_uslugi, data_rezerwacji,
+         godzina_rozpoczecia, godzina_zakonczenia, status, komentarz)
+    VALUES
+        (p_id_klienta, p_id_pracownika, p_id_uslugi, p_data,
+         p_godzina, v_koniec, 'oczekujaca', p_komentarz);
+
+    SET p_id_rezerwacji = LAST_INSERT_ID();
+
+    INSERT INTO historia_statusow_rezerwacji
+        (id_rezerwacji, stary_status, nowy_status, id_uzytkownika, komentarz)
+    VALUES
+        (p_id_rezerwacji, NULL, 'oczekujaca', p_id_klienta, 'Klient utworzyl rezerwacje.');
+
+    COMMIT;
+    SET p_komunikat = 'OK';
 END$$
 DELIMITER ;
