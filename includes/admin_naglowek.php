@@ -11,6 +11,7 @@ $pozycje = [
     'pracownicy.php' => 'Pracownicy',
     'rezerwacje.php' => 'Rezerwacje',
     'kalendarz.php' => 'Kalendarz',
+    'klienci.php' => 'Klienci',    
 ];
 ?>
 <nav class="menu-admin">
