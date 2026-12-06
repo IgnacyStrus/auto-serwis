@@ -10,6 +10,7 @@ $pozycje = [
     'uslugi.php' => 'Usługi',
     'pracownicy.php' => 'Pracownicy',
     'rezerwacje.php' => 'Rezerwacje',
+    'kalendarz.php' => 'Kalendarz',
 ];
 ?>
 <nav class="menu-admin">

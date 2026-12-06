@@ -127,7 +127,7 @@ require_once __DIR__ . '/../includes/admin_naglowek.php';
                 <td><?= e($p['telefon']) ?></td>
                 <td><?= e($p['opis']) ?></td>
                 <td><?= $p['aktywny'] ? 'Tak' : 'Nie' ?></td>
-                <td><a href="pracownik_edycja.php?id=<?= (int) $p['id_pracownika'] ?>">Edytuj</a></td>
+                <td><a href="pracownik_edycja.php?id=<?= (int) $p['id_pracownika'] ?>">Edytuj</a> | <a href="kalendarz.php?id=<?= (int) $p['id_pracownika'] ?>">Kalendarz</a></td>
             </tr>
         <?php endforeach; ?>
     </tbody>
