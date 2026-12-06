@@ -5,7 +5,9 @@ COLLATE utf8mb4_unicode_ci;
 USE auto_serwis;
 
 SET FOREIGN_KEY_CHECKS = 0;
-
+DROP VIEW IF EXISTS widok_rezerwacje;
+DROP TABLE IF EXISTS reset_hasla;
+DROP TABLE IF EXISTS proby_logowania;
 DROP TABLE IF EXISTS historia_statusow_rezerwacji;
 DROP TABLE IF EXISTS rezerwacje;
 DROP TABLE IF EXISTS dni_wolne_pracownikow;
@@ -494,3 +496,54 @@ CREATE TABLE proby_logowania (
     data_proby TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_proby_email_ip_data (email, adres_ip, data_proby)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE reset_hasla (
+    id_resetu INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    id_uzytkownika INT UNSIGNED NOT NULL,
+    token_hash CHAR(64) NOT NULL,
+    wygasa DATETIME NOT NULL,
+    uzyty TINYINT(1) NOT NULL DEFAULT 0,
+    data_utworzenia TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_reset_token (token_hash),
+    CONSTRAINT fk_reset_uzytkownik
+        FOREIGN KEY (id_uzytkownika)
+        REFERENCES uzytkownicy(id_uzytkownika)
+        ON UPDATE CASCADE
+        ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE VIEW widok_rezerwacje AS
+SELECT
+    r.id_rezerwacji,
+    r.data_rezerwacji,
+    r.godzina_rozpoczecia,
+    r.godzina_zakonczenia,
+    r.status,
+    r.komentarz,
+    CONCAT(k.imie, ' ', k.nazwisko) AS klient,
+    k.email AS email_klienta,
+    CONCAT(m.imie, ' ', m.nazwisko) AS mechanik,
+    u.nazwa AS usluga,
+    u.cena,
+    kat.nazwa AS kategoria
+FROM rezerwacje r
+JOIN uzytkownicy k ON k.id_uzytkownika = r.id_klienta
+JOIN pracownicy p ON p.id_pracownika = r.id_pracownika
+JOIN uzytkownicy m ON m.id_uzytkownika = p.id_uzytkownika
+JOIN uslugi u ON u.id_uslugi = r.id_uslugi
+JOIN kategorie_uslug kat ON kat.id_kategorii = u.id_kategorii;
+
+DELIMITER $$
+CREATE TRIGGER trg_rezerwacje_zmiana_statusu
+AFTER UPDATE ON rezerwacje
+FOR EACH ROW
+BEGIN
+    IF OLD.status <> NEW.status THEN
+        INSERT INTO historia_statusow_rezerwacji
+            (id_rezerwacji, stary_status, nowy_status, id_uzytkownika, komentarz)
+        VALUES
+            (NEW.id_rezerwacji, OLD.status, NEW.status,
+             COALESCE(@id_uzytkownika, NEW.id_klienta),
+             'Zmiana statusu zapisana automatycznie.');
+    END IF;
+END$$
+DELIMITER ;
