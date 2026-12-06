@@ -62,5 +62,5 @@ require 'includes/naglowek.php';
         <button type="submit">Zaloguj się</button>
     </form>
 
-    <p>Nie masz konta? <a href="rejestracja.php">Zarejestruj się</a></p>
+    <p><a href="zapomniane_haslo.php">Zapomniałeś hasła?</a></p>
 <?php require 'includes/stopka.php'; ?>
